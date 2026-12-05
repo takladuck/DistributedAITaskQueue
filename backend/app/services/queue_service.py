@@ -44,6 +44,16 @@ async def enqueue(job_id: str, priority: int) -> None:
     await r.hset(f"job:{job_id}:status", mapping={"status": "QUEUED", "progress": 0})
 
 
+async def release_and_requeue(job_id: str, priority: int) -> None:
+    """Expose a retry only after releasing the previous attempt's lock."""
+    async with get_redis().pipeline(transaction=True) as pipe:
+        pipe.delete(f"job:{job_id}:lock")
+        pipe.srem(QUEUE_RUNNING, job_id)
+        pipe.hset(f"job:{job_id}:status", mapping={"status": "QUEUED", "progress": 0})
+        pipe.zadd(QUEUE_JOBS, {job_id: _priority_score(priority)})
+        await pipe.execute()
+
+
 async def dequeue() -> Optional[str]:
     """Atomically pop highest-priority job from queue."""
     r = get_redis()

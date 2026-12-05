@@ -4,7 +4,8 @@ import Layout from './components/Layout'
 import QueueDemo from './pages/QueueDemo'
 import Login from './pages/Login'
 import Register from './pages/Register'
-import Dashboard from './pages/Dashboard'
+import { lazy, Suspense } from 'react'
+const Dashboard = lazy(() => import('./pages/Dashboard'))
 import Jobs from './pages/Jobs'
 import JobDetail from './pages/JobDetail'
 import Submit from './pages/Submit'
@@ -31,7 +32,7 @@ export default function App() {
         {/* Protected routes */}
         <Route path="/" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
           <Route index element={<Navigate to="/dashboard" replace />} />
-          <Route path="dashboard" element={<Dashboard />} />
+          <Route path="dashboard" element={<Suspense fallback={<p role="status">Loading dashboard?</p>}><Dashboard /></Suspense>} />
           <Route path="submit" element={<Submit />} />
           <Route path="jobs" element={<Jobs />} />
           <Route path="jobs/:id" element={<JobDetail />} />

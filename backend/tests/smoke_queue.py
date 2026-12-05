@@ -1,6 +1,7 @@
 """Run against an isolated PostgreSQL database and Redis instance with no other workers."""
 import asyncio
 import uuid
+from unittest.mock import AsyncMock, patch
 
 import httpx
 
@@ -26,9 +27,14 @@ async def check():
             job_id = job.json()["id"]
             assert await queue_service.dequeue() == job_id
             assert await queue_service.acquire_lock(job_id)
+            with patch("app.worker.ai_service.execute", new_callable=AsyncMock, side_effect=RuntimeError("Temporary failure")):
+                await process_job(job_id)
+            assert await queue_service.dequeue() == job_id
+            assert await queue_service.acquire_lock(job_id)
             await process_job(job_id)
             detail = await client.get(f"/jobs/{job_id}")
             detail.raise_for_status()
+            assert detail.json()["retry_count"] == 1
             assert detail.json()["status"] == "COMPLETED"
             assert detail.json()["result"]["duplicate_lines"] == 1
             print("Verified registration, task creation, dispatch, worker execution and stored result.")

@@ -90,6 +90,7 @@ async def process_job(job_id: str, semaphore: asyncio.Semaphore | None = None):
             await queue_service.release_lock(job_id)
             return
 
+        retry_requeued = False
         user_id_str = str(job.user_id)
         task_type_str = task.task_type.value if hasattr(task.task_type, "value") else str(task.task_type)
         start_time = datetime.now(timezone.utc)
@@ -194,7 +195,6 @@ async def process_job(job_id: str, semaphore: asyncio.Semaphore | None = None):
                     error_message=str(exc),
                     retry_count=retry_count,
                 )
-                await queue_service.enqueue(job_id, job.priority)
                 await _publish_status(
                     job_id,
                     "QUEUED",
@@ -203,10 +203,13 @@ async def process_job(job_id: str, semaphore: asyncio.Semaphore | None = None):
                     user_id=user_id_str,
                     task_type=task_type_str,
                 )
+                await queue_service.release_and_requeue(job_id, job.priority)
+                retry_requeued = True
                 log.info(f"[{WORKER_ID}] Job {job_id} re-queued for retry {retry_count}/{max_retries}")
 
         finally:
-            await queue_service.release_lock(job_id)
+            if not retry_requeued:
+                await queue_service.release_lock(job_id)
 
     if semaphore is None:
         await _run()

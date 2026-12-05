@@ -1,0 +1,54 @@
+.queue-lab { min-height:100vh; background:#f4f6fb; color:#172338; font-family:Inter,system-ui,sans-serif }
+.lab-wrap { width:min(1080px,calc(100% - 48px)); margin:auto }
+.queue-lab nav { background:white; border-bottom:1px solid #dce2eb }
+.lab-nav,.lab-heading,.lab-worker-head,.lab-columns { display:flex; align-items:center; justify-content:space-between; gap:12px }
+.lab-nav { height:64px; font-size:.88rem; font-weight:650 }
+.lab-logo { display:flex; align-items:center; gap:10px }
+.lab-logo i { font: bold 26px/32px monospace; text-align:center; width:32px; border-radius:9px; color:#fff; background:#4f46bd }
+.lab-nav a,.lab-heading button { color:#4945a7 }
+.lab-body { padding-top:clamp(32px,5vw,68px); padding-bottom:32px }
+.lab-title h1 { font-size:clamp(2.2rem,5vw,3.7rem); font-weight:750; line-height:1.05; letter-spacing:-.058em }
+.lab-title p { margin:14px 0 30px; color:#495871; line-height:1.6 }
+.lab-grid { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:20px; align-items:start }
+.lab-card,.lab-worker { border-radius:18px; overflow:hidden }
+.lab-card { border:1px solid #d6ddea; background:white }
+.lab-heading,.lab-worker-head { padding:18px 22px; border-bottom:1px solid #e3e7f0 }
+.queue-lab h2 { font-size:1.03rem; font-weight:720; letter-spacing:-.025em }
+.lab-heading span,.lab-heading button,.lab-foot,.lab-local,.lab-empty { font-size:.8rem; color:#53617a }
+.lab-heading button { color:#45409b; text-decoration:underline; text-underline-offset:3px }
+.lab-heading button:disabled { color:#687489; text-decoration:none }
+.lab-columns { padding:9px 22px; background:#f8f9fc; font-size:.69rem; color:#53617a; font-weight:650 }
+.lab-job { display:grid; grid-template-columns:38px 1fr auto; align-items:center; gap:13px; padding:14px 22px; border-top:1px solid #e8ebf2 }
+.lab-next { background:#f4f2ff; box-shadow:inset 3px 0 #6956d9 }
+.lab-icon { width:38px; height:38px; display:grid; place-items:center; border:1px solid #dce1ec; border-radius:11px; background:#fff; color:#5550aa; font:bold 17px monospace }
+.lab-job strong,.lab-history strong { display:block; font-size:.9rem; font-weight:650 }
+.lab-job small { display:block; color:#56657b; font-size:.75rem; margin-top:2px }
+.lab-job select { min-height:38px; width:55px; padding-left:9px; border:1px solid #c8cfe0; border-radius:8px; background:#fff; color:#20243b; font:600 .88rem monospace }
+.lab-foot,.lab-empty { padding:16px 22px }
+.lab-foot { border-top:1px solid #e3e7f0 }
+.lab-worker { background:linear-gradient(130deg,#20293e,#242845 70%,#332d58); color:white; padding:0 24px 24px }
+.lab-worker-head { padding:18px 0; border-color:#45495e }
+.lab-worker-head span { display:flex; align-items:center; gap:7px; font-size:.75rem; color:#d9e3ed }
+.lab-worker-head i { width:7px; height:7px; border-radius:50%; background:#81e5bd }
+.lab-caption { margin:25px 0 9px; font:600 .65rem/1.5 monospace; letter-spacing:.13em; color:#c0bbff }
+.lab-worker h3 { font-size:clamp(1.55rem,3vw,2.05rem); line-height:1.15; letter-spacing:-.045em; font-weight:650; max-width:16ch }
+.lab-meter { display:flex; gap:4px; margin:24px 0 9px }
+.lab-meter i { flex:1; height:6px; border-radius:3px; background:#52566e }
+.lab-meter .on { background:#aaa0ff }
+.lab-reason { font-size:.8rem; color:#d0d4e5 }
+.lab-dispatch { margin-top:24px; width:100%; display:flex; justify-content:space-between; padding:12px 16px; border-radius:9px; background:#d4ceff; color:#211c47; font-weight:700 }
+.lab-dispatch:hover:enabled { background:#e6e2ff }
+.lab-dispatch:disabled { opacity:.55 }
+.queue-lab :focus-visible { outline:3px solid #836cff; outline-offset:2px }
+.lab-history { margin-top:20px }
+.lab-history li { display:flex; align-items:center; gap:14px; padding:12px 22px; border-bottom:1px solid #e7ebf1 }
+.lab-history li b,.lab-history li span { font:.8rem monospace; color:#56647d }
+.lab-history li span { margin-left:auto }
+.lab-local { margin-top:18px }
+@media(max-width:720px) {
+  .lab-wrap { width:calc(100% - 28px) }
+  .lab-grid { grid-template-columns:1fr; gap:14px }
+  .lab-title p { margin-bottom:20px }
+  .lab-job { padding:12px 14px; gap:9px }
+  .lab-history { margin-top:14px }
+}

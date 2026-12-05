@@ -15,20 +15,24 @@ export default function Login() {
   const navigate = useNavigate()
 
   useEffect(() => {
-    let active = true
-    axios.get(`${API_URL}/health`, { timeout: 60000 })
-      .then((res) => {
-        if (!active) return
-        setBackendState({
-          status: res.data?.status === 'ok' ? 'online' : 'degraded',
-          workers: res.data?.active_workers ?? 0,
-        })
-      })
-      .catch(() => {
-        if (!active) return
+    const controller = new AbortController()
+    let timer
+    async function checkHealth() {
+      try {
+        const { data } = await axios.get(`${API_URL}/health`, { timeout: 90000, signal: controller.signal })
+        if (controller.signal.aborted) return
+        const workers = data?.active_workers ?? 0
+        const online = data?.status === 'ok' && workers > 0
+        setBackendState({ status: online ? 'online' : 'degraded', workers })
+        if (online) return
+      } catch {
+        if (controller.signal.aborted) return
         setBackendState({ status: 'offline', workers: 0 })
-      })
-    return () => { active = false }
+      }
+      timer = setTimeout(checkHealth, 15000)
+    }
+    checkHealth()
+    return () => { controller.abort(); clearTimeout(timer) }
   }, [])
 
   const handleSubmit = async (e) => {
@@ -73,13 +77,13 @@ export default function Login() {
             {backendState.status === 'degraded' && (
               <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs bg-yellow-900/40 border border-yellow-700/50 text-yellow-300">
                 <span className="w-2 h-2 rounded-full bg-yellow-400" />
-                Backend Degraded (check DB/Redis)
+                Waiting for database, Redis or workers
               </span>
             )}
             {backendState.status === 'offline' && (
               <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs bg-red-900/40 border border-red-700/50 text-red-300">
                 <span className="w-2 h-2 rounded-full bg-red-400" />
-                Backend Unreachable
+                Backend unreachable ? Retrying
               </span>
             )}
           </div>
