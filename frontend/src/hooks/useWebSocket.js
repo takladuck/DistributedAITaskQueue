@@ -8,18 +8,34 @@ export function useWebSocket(path, onMessage) {
   const retryRef = useRef(0)
   const timerRef = useRef(null)
   const pingRef = useRef(null)
+  const unmountedRef = useRef(false)
+  const onMessageRef = useRef(onMessage)
   const [connected, setConnected] = useState(false)
 
-  const connect = useCallback(() => {
-    if (wsRef.current?.readyState === WebSocket.OPEN) return
+  // Keep latest callback without forcing WebSocket reconnects on every render
+  useEffect(() => {
+    onMessageRef.current = onMessage
+  }, [onMessage])
 
-    const ws = new WebSocket(`${WS_URL}${path}`)
+  const connect = useCallback(() => {
+    if (unmountedRef.current) return
+    if (
+      wsRef.current?.readyState === WebSocket.OPEN ||
+      wsRef.current?.readyState === WebSocket.CONNECTING
+    ) {
+      return
+    }
+
+    const token = localStorage.getItem('access_token')
+    if (!token) return
+
+    const separator = path.includes('?') ? '&' : '?'
+    const ws = new WebSocket(`${WS_URL}${path}${separator}token=${encodeURIComponent(token)}`)
     wsRef.current = ws
 
     ws.onopen = () => {
       setConnected(true)
       retryRef.current = 0
-      // Ping every 30s to keep alive
       pingRef.current = setInterval(() => {
         if (ws.readyState === WebSocket.OPEN) ws.send('ping')
       }, 30000)
@@ -29,16 +45,19 @@ export function useWebSocket(path, onMessage) {
       if (event.data === 'pong') return
       try {
         const data = JSON.parse(event.data)
-        onMessage?.(data)
+        onMessageRef.current?.(data)
       } catch {
         // ignore non-JSON
       }
     }
 
-    ws.onclose = () => {
+    ws.onclose = (event) => {
       setConnected(false)
       clearInterval(pingRef.current)
-      // Exponential backoff: 1s, 2s, 4s, 8s... max 30s
+      if (unmountedRef.current) return
+      // Don't tight-loop on explicit auth/not-found rejections
+      if (event.code === 4401 || event.code === 4404) return
+
       const delay = Math.min(1000 * Math.pow(2, retryRef.current), MAX_BACKOFF)
       retryRef.current++
       timerRef.current = setTimeout(connect, delay)
@@ -47,11 +66,13 @@ export function useWebSocket(path, onMessage) {
     ws.onerror = () => {
       ws.close()
     }
-  }, [path, onMessage])
+  }, [path])
 
   useEffect(() => {
+    unmountedRef.current = false
     connect()
     return () => {
+      unmountedRef.current = true
       clearTimeout(timerRef.current)
       clearInterval(pingRef.current)
       wsRef.current?.close()

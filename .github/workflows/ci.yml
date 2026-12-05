@@ -7,8 +7,21 @@ on:
     branches: [main]
 
 jobs:
-  build:
-    name: Build Verification
+  backend-test:
+    name: Backend Tests
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_PASSWORD: ci
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 3s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    env:
+      DATABASE_URL: postgresql://postgres:ci@localhost:5432/postgres
+      REDIS_URL: redis://localhost:6379/0
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,18 +31,32 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Verify backend dependencies install
+      - name: Install backend dependencies
         run: pip install --no-cache-dir -r backend/requirements.txt
+
+      - name: Run pytest suite
+        working-directory: backend
+        run: pytest tests/ -v
+
+      - name: Exercise real queue and database
+        working-directory: backend
+        run: python -m tests.smoke_queue
+
+  frontend-build:
+    name: Frontend Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
 
       - name: Set up Node 18
         uses: actions/setup-node@v4
         with:
           node-version: "18"
 
-      - name: Build frontend
+      - name: Install & Build frontend
         working-directory: frontend
         run: |
-          npm install
+          npm ci
           npm run build
         env:
           VITE_API_URL: https://distributed-ai-task-queue.onrender.com

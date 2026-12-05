@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useJobs } from '../hooks/useJobs'
 import JobStatusBadge from '../components/JobStatusBadge'
+import { TASK_TYPES } from '../utils/constants'
 import { formatDate, formatDuration, truncateId } from '../utils/formatters'
 import { cancelJob, retryJob, deleteJob } from '../api/jobs'
 
@@ -26,7 +27,7 @@ export default function Jobs() {
       else if (action === 'delete') await deleteJob(jobId)
       await refetch()
     } catch {
-      // silently ignore — could show toast
+      // ignore transient action error
     } finally {
       setActionLoading(null)
     }
@@ -40,6 +41,8 @@ export default function Jobs() {
 
   const toggleSelect = (id) =>
     setSelected((prev) => prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id])
+
+  const getTaskMeta = (taskType) => TASK_TYPES.find((t) => t.value === taskType)
 
   return (
     <div className="p-6 animate-fade-in">
@@ -100,7 +103,7 @@ export default function Jobs() {
                   <th className="px-4 py-3 text-left">
                     <input type="checkbox" onChange={(e) => setSelected(e.target.checked ? jobs.map((j) => j.id) : [])} />
                   </th>
-                  {['ID', 'Type', 'Status', 'Priority', 'Submitted', 'Exec Time', 'Actions'].map((h) => (
+                  {['ID', 'Task / Type', 'Status', 'Priority', 'Submitted', 'Exec Time', 'Actions'].map((h) => (
                     <th key={h} className="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">
                       {h}
                     </th>
@@ -108,55 +111,68 @@ export default function Jobs() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-50 dark:divide-gray-800/50">
-                {jobs.map((job) => (
-                  <tr
-                    key={job.id}
-                    className="hover:bg-gray-50 dark:hover:bg-gray-800/30 transition-colors cursor-pointer"
-                    onClick={() => navigate(`/jobs/${job.id}`)}
-                  >
-                    <td className="px-4 py-3" onClick={(e) => { e.stopPropagation(); toggleSelect(job.id) }}>
-                      <input type="checkbox" checked={selected.includes(job.id)} onChange={() => {}} />
-                    </td>
-                    <td className="px-4 py-3 font-mono text-xs text-gray-500">{truncateId(job.id)}</td>
-                    <td className="px-4 py-3 text-gray-600 dark:text-gray-400 text-xs">{job.task_id ? '—' : '—'}</td>
-                    <td className="px-4 py-3"><JobStatusBadge status={job.status} /></td>
-                    <td className="px-4 py-3">
-                      <span className="badge bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400">{job.priority}</span>
-                    </td>
-                    <td className="px-4 py-3 text-gray-500 text-xs">{formatDate(job.created_at)}</td>
-                    <td className="px-4 py-3 text-gray-500 text-xs">{formatDuration(job.execution_time_ms)}</td>
-                    <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                      <div className="flex items-center gap-1">
-                        {(job.status === 'PENDING' || job.status === 'QUEUED') && (
+                {jobs.map((job) => {
+                  const meta = getTaskMeta(job.task_type)
+                  return (
+                    <tr
+                      key={job.id}
+                      className="hover:bg-gray-50 dark:hover:bg-gray-800/30 transition-colors cursor-pointer"
+                      onClick={() => navigate(`/jobs/${job.id}`)}
+                    >
+                      <td className="px-4 py-3" onClick={(e) => { e.stopPropagation(); toggleSelect(job.id) }}>
+                        <input type="checkbox" checked={selected.includes(job.id)} onChange={() => {}} />
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs text-gray-500">{truncateId(job.id)}</td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2">
+                          <span>{meta?.icon || '⚙️'}</span>
+                          <div className="min-w-0">
+                            <p className="font-medium text-gray-800 dark:text-gray-200 text-xs truncate max-w-[180px]">
+                              {job.task_name || meta?.label || 'Task'}
+                            </p>
+                            <p className="text-[11px] text-gray-400">{meta?.label || job.task_type || '—'}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3"><JobStatusBadge status={job.status} /></td>
+                      <td className="px-4 py-3">
+                        <span className="badge bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400">{job.priority}</span>
+                      </td>
+                      <td className="px-4 py-3 text-gray-500 text-xs">{formatDate(job.created_at)}</td>
+                      <td className="px-4 py-3 text-gray-500 text-xs">{formatDuration(job.execution_time_ms)}</td>
+                      <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center gap-1">
+                          {(job.status === 'PENDING' || job.status === 'QUEUED') && (
+                            <button
+                              id={`cancel-${job.id}`}
+                              onClick={() => handleAction('cancel', job.id)}
+                              disabled={actionLoading === job.id + 'cancel'}
+                              className="text-xs px-2 py-1 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 hover:bg-red-100 transition-colors"
+                            >
+                              Cancel
+                            </button>
+                          )}
+                          {(job.status === 'FAILED' || job.status === 'CANCELLED') && (
+                            <button
+                              id={`retry-${job.id}`}
+                              onClick={() => handleAction('retry', job.id)}
+                              className="text-xs px-2 py-1 rounded-lg bg-brand-50 dark:bg-brand-900/20 text-brand-600 dark:text-brand-400 hover:bg-brand-100 transition-colors"
+                            >
+                              Retry
+                            </button>
+                          )}
                           <button
-                            id={`cancel-${job.id}`}
-                            onClick={() => handleAction('cancel', job.id)}
-                            disabled={actionLoading === job.id + 'cancel'}
-                            className="text-xs px-2 py-1 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 hover:bg-red-100 transition-colors"
+                            id={`delete-${job.id}`}
+                            onClick={() => handleAction('delete', job.id)}
+                            className="text-xs px-2 py-1 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-500 hover:bg-gray-200 transition-colors"
                           >
-                            Cancel
+                            Del
                           </button>
-                        )}
-                        {(job.status === 'FAILED' || job.status === 'CANCELLED') && (
-                          <button
-                            id={`retry-${job.id}`}
-                            onClick={() => handleAction('retry', job.id)}
-                            className="text-xs px-2 py-1 rounded-lg bg-brand-50 dark:bg-brand-900/20 text-brand-600 dark:text-brand-400 hover:bg-brand-100 transition-colors"
-                          >
-                            Retry
-                          </button>
-                        )}
-                        <button
-                          id={`delete-${job.id}`}
-                          onClick={() => handleAction('delete', job.id)}
-                          className="text-xs px-2 py-1 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-500 hover:bg-gray-200 transition-colors"
-                        >
-                          Del
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>

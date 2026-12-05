@@ -1,4 +1,5 @@
 export const TASK_TYPES = [
+  { value: 'INPUT_PROFILE', label: 'Prompt Input Profile', icon: '#', description: 'Measure input size and duplicate lines locally on the worker' },
   {
     value: 'TEXT_SUMMARIZE',
     label: 'Text Summarize',
@@ -15,13 +16,19 @@ export const TASK_TYPES = [
     value: 'CODE_REVIEW',
     label: 'Code Review',
     icon: '💻',
-    description: 'AI-powered code quality and issue analysis',
+    description: 'AI-powered code quality and security analysis',
   },
   {
     value: 'DATA_EXTRACTION',
     label: 'Data Extraction',
     icon: '🔍',
-    description: 'Extract structured fields from unstructured text',
+    description: 'Extract structured JSON fields from unstructured text',
+  },
+  {
+    value: 'TASK_DECOMPOSE',
+    label: 'Goal Decomposer',
+    icon: '🗺️',
+    description: 'Break engineering goals into milestones, estimates & risks',
   },
   {
     value: 'CUSTOM',
@@ -30,6 +37,50 @@ export const TASK_TYPES = [
     description: 'Send any freeform prompt to Gemini AI',
   },
 ]
+
+export const TASK_SAMPLES = {
+  INPUT_PROFILE: { name: 'Inspect retrieved context', payload: { text: 'Shipping takes two days.\nReturns are free.\nShipping takes two days.' } },
+  TEXT_SUMMARIZE: {
+    name: 'Distributed Systems Architecture Brief',
+    payload: {
+      text: 'Modern AI-backed web services face a fundamental latency mismatch: standard HTTP handlers must respond in under 200ms, while LLM inference routinely takes 3 to 30 seconds. By decoupling request ingestion from model execution via a Redis Sorted Set priority queue, FastAPI can acknowledge jobs immediately while horizontal worker replicas drain the backlog using atomic ZPOPMAX and distributed SETNX locks. Dead-letter queues, exponential backoff retries, and Redis Pub/Sub WebSocket fan-out ensure fault tolerance and real-time visibility even under traffic spikes.',
+      max_length: 80,
+    },
+  },
+  SENTIMENT_ANALYSIS: {
+    name: 'Customer Feedback Triage',
+    payload: {
+      text: 'The new real-time dashboard and priority scheduling cut our batch processing latency by 60%, and support was super responsive. However, cold starts after idle periods still catch occasional users off guard.',
+    },
+  },
+  CODE_REVIEW: {
+    name: 'SQL Injection & Resource Leak Audit',
+    payload: {
+      language: 'Python',
+      code: 'import sqlite3\n\ndef get_user(user_id):\n    db = sqlite3.connect("users.db")\n    cursor = db.cursor()\n    cursor.execute(f"SELECT * FROM users WHERE id = {user_id}")\n    return cursor.fetchall()',
+    },
+  },
+  DATA_EXTRACTION: {
+    name: 'Funding Announcement Extraction',
+    payload: {
+      text: 'On November 12, 2026, Bengaluru-based AI infrastructure startup OrbitData raised a $45 million Series B round led by Sequoia Capital, with participation from Accel Partners.',
+      fields: ['company_name', 'funding_amount', 'round', 'lead_investor', 'date', 'location'],
+    },
+  },
+  TASK_DECOMPOSE: {
+    name: 'Launch Multi-Tenant RAG Pipeline',
+    payload: {
+      objective: 'Build and deploy a multi-tenant PDF Q&A service with document ingestion workers, vector search, rate limiting, and audit logging.',
+      constraints: '2-week sprint, 2 backend engineers, zero-downtime deployment, strict tenant data isolation.',
+    },
+  },
+  CUSTOM: {
+    name: 'Explain Redis Sorted Set Priority Queue',
+    payload: {
+      prompt: 'In 4 concise bullet points, explain why (priority * 1e12) - timestamp_ms gives both priority ordering and FIFO tie-breaking in a Redis Sorted Set.',
+    },
+  },
+}
 
 export const JOB_STATUSES = {
   PENDING: { label: 'Pending', color: 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300' },

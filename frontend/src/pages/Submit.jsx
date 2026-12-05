@@ -1,6 +1,6 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { TASK_TYPES, PRIORITY_LABELS } from '../utils/constants'
+import { useState, useEffect } from 'react'
+import { useNavigate, useLocation } from 'react-router-dom'
+import { TASK_TYPES, TASK_SAMPLES, PRIORITY_LABELS } from '../utils/constants'
 import { createTask } from '../api/tasks'
 import { submitJob } from '../api/jobs'
 
@@ -8,22 +8,56 @@ const LANGUAGE_OPTIONS = ['Python', 'JavaScript', 'TypeScript', 'Java', 'Go', 'R
 
 export default function Submit() {
   const navigate = useNavigate()
-  const [step, setStep] = useState(1)
+  const location = useLocation()
   const [selectedType, setSelectedType] = useState(null)
   const [priority, setPriority] = useState(5)
   const [formData, setFormData] = useState({})
   const [taskName, setTaskName] = useState('')
+  const [fieldsInput, setFieldsInput] = useState('')
+  const [showAdvanced, setShowAdvanced] = useState(false)
+  const [webhookUrl, setWebhookUrl] = useState('')
+  const [idempotencyKey, setIdempotencyKey] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
+  // Pre-fill when navigated from Tasks -> "Use"
+  useEffect(() => {
+    const template = location.state?.task
+    if (template) {
+      setSelectedType(template.task_type)
+      setTaskName(template.name || '')
+      const payload = template.payload || {}
+      setFormData(payload)
+      if (Array.isArray(payload.fields)) {
+        setFieldsInput(payload.fields.join(', '))
+      }
+    }
+  }, [location.state])
+
   const handleTypeSelect = (type) => {
     setSelectedType(type)
-    setStep(2)
-    setFormData({})
+    setFormData(type === 'CODE_REVIEW' ? { language: 'Python' } : type === 'TEXT_SUMMARIZE' ? { max_length: 150 } : {})
+    setFieldsInput('')
+    setTaskName('')
+  }
+
+  const handleLoadSample = () => {
+    const sample = TASK_SAMPLES[selectedType]
+    if (!sample) return
+    setTaskName(sample.name)
+    setFormData({ ...sample.payload })
+    if (Array.isArray(sample.payload.fields)) {
+      setFieldsInput(sample.payload.fields.join(', '))
+    }
   }
 
   const handleChange = (key, value) => {
     setFormData((prev) => ({ ...prev, [key]: value }))
+  }
+
+  const generateIdemKey = () => {
+    const uuid = crypto.randomUUID ? crypto.randomUUID() : `idem-${Date.now()}`
+    setIdempotencyKey(uuid)
   }
 
   const handleSubmit = async (e) => {
@@ -31,13 +65,26 @@ export default function Submit() {
     setError('')
     setLoading(true)
     try {
-      // Create task template + submit job
+      const payload = { ...formData }
+      if (selectedType === 'DATA_EXTRACTION' && !Array.isArray(payload.fields)) {
+        payload.fields = fieldsInput.split(',').map((f) => f.trim()).filter(Boolean)
+      }
+      if (selectedType === 'CODE_REVIEW' && !payload.language) {
+        payload.language = 'Python'
+      }
+      if (selectedType === 'TEXT_SUMMARIZE' && !payload.max_length) {
+        payload.max_length = 150
+      }
+
       const taskRes = await createTask({
         name: taskName || `${selectedType} - ${new Date().toLocaleTimeString()}`,
         task_type: selectedType,
-        payload: formData,
+        payload,
       })
-      const jobRes = await submitJob(taskRes.data.id, priority)
+      const jobRes = await submitJob(taskRes.data.id, priority, {
+        webhookUrl: webhookUrl.trim() || undefined,
+        idempotencyKey: idempotencyKey.trim() || undefined,
+      })
       navigate(`/jobs/${jobRes.data.id}`)
     } catch (err) {
       setError(err.message || 'Failed to submit job')
@@ -49,7 +96,7 @@ export default function Submit() {
   return (
     <div className="p-6 max-w-3xl mx-auto animate-fade-in">
       <h1 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">Submit Job</h1>
-      <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">Choose an AI task type and configure your job</p>
+      <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">Choose an AI task type and configure your priority job</p>
 
       {error && (
         <div className="mb-4 p-3 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-red-600 dark:text-red-400 text-sm">
@@ -67,9 +114,10 @@ export default function Submit() {
           {TASK_TYPES.map((t) => (
             <button
               key={t.value}
+              type="button"
               id={`task-type-${t.value}`}
               onClick={() => handleTypeSelect(t.value)}
-              className={`p-4 rounded-xl border-2 text-left transition-all hover:scale-[1.02] active:scale-100  ${
+              className={`p-4 rounded-xl border-2 text-left transition-all hover:scale-[1.02] active:scale-100 ${
                 selectedType === t.value
                   ? 'border-brand-500 bg-brand-50 dark:bg-brand-950/30'
                   : 'border-gray-200 dark:border-gray-700 hover:border-brand-300 dark:hover:border-brand-700'
@@ -87,10 +135,21 @@ export default function Submit() {
       {selectedType && (
         <form onSubmit={handleSubmit} className="space-y-4 animate-slide-up">
           <div className="card p-6">
-            <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-4 flex items-center gap-2">
-              <span className="w-6 h-6 rounded-full bg-brand-600 text-white text-xs flex items-center justify-center">2</span>
-              Configure Job
-            </h2>
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300 flex items-center gap-2">
+                <span className="w-6 h-6 rounded-full bg-brand-600 text-white text-xs flex items-center justify-center">2</span>
+                Configure Job
+              </h2>
+              {TASK_SAMPLES[selectedType] && (
+                <button
+                  type="button"
+                  onClick={handleLoadSample}
+                  className="text-xs px-3 py-1.5 rounded-lg bg-brand-50 dark:bg-brand-900/30 text-brand-600 dark:text-brand-300 hover:bg-brand-100 font-medium transition-colors"
+                >
+                  ✨ Load Sample Input
+                </button>
+              )}
+            </div>
 
             <div className="space-y-4">
               <div>
@@ -107,8 +166,7 @@ export default function Submit() {
                 />
               </div>
 
-              {/* Dynamic fields per task type */}
-              {(selectedType === 'TEXT_SUMMARIZE' || selectedType === 'SENTIMENT_ANALYSIS') && (
+              {(selectedType === 'TEXT_SUMMARIZE' || selectedType === 'SENTIMENT_ANALYSIS' || selectedType === 'INPUT_PROFILE') && (
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
                     Text <span className="text-red-500">*</span>
@@ -119,6 +177,7 @@ export default function Submit() {
                     className="input font-mono text-sm resize-none"
                     placeholder="Paste your text here..."
                     required
+                    value={formData.text || ''}
                     onChange={(e) => handleChange('text', e.target.value)}
                   />
                 </div>
@@ -152,8 +211,8 @@ export default function Submit() {
                     <select
                       id="field-language"
                       className="input"
+                      value={formData.language || 'Python'}
                       onChange={(e) => handleChange('language', e.target.value)}
-                      defaultValue="Python"
                     >
                       {LANGUAGE_OPTIONS.map((l) => <option key={l}>{l}</option>)}
                     </select>
@@ -168,6 +227,7 @@ export default function Submit() {
                       className="input font-mono text-sm resize-none"
                       placeholder="Paste your code here..."
                       required
+                      value={formData.code || ''}
                       onChange={(e) => handleChange('code', e.target.value)}
                     />
                   </div>
@@ -184,6 +244,7 @@ export default function Submit() {
                       className="input text-sm resize-none"
                       placeholder="Text to extract data from..."
                       required
+                      value={formData.text || ''}
                       onChange={(e) => handleChange('text', e.target.value)}
                     />
                   </div>
@@ -197,7 +258,44 @@ export default function Submit() {
                       className="input text-sm"
                       placeholder="name, email, phone, date..."
                       required
-                      onChange={(e) => handleChange('fields', e.target.value.split(',').map((f) => f.trim()).filter(Boolean))}
+                      value={fieldsInput}
+                      onChange={(e) => {
+                        const raw = e.target.value
+                        setFieldsInput(raw)
+                        handleChange('fields', raw.split(',').map((f) => f.trim()).filter(Boolean))
+                      }}
+                    />
+                  </div>
+                </>
+              )}
+
+              {selectedType === 'TASK_DECOMPOSE' && (
+                <>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                      Engineering / Project Objective <span className="text-red-500">*</span>
+                    </label>
+                    <textarea
+                      id="field-objective"
+                      rows={4}
+                      className="input text-sm resize-none"
+                      placeholder="Describe the goal or system you want decomposed into milestones..."
+                      required
+                      value={formData.objective || ''}
+                      onChange={(e) => handleChange('objective', e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1.5">
+                      Constraints <span className="text-gray-400">(timeline, team size, stack...)</span>
+                    </label>
+                    <input
+                      id="field-constraints"
+                      type="text"
+                      className="input text-sm"
+                      placeholder="e.g. 2-week sprint, Python + React, zero downtime"
+                      value={formData.constraints || ''}
+                      onChange={(e) => handleChange('constraints', e.target.value)}
                     />
                   </div>
                 </>
@@ -214,6 +312,7 @@ export default function Submit() {
                     className="input text-sm resize-none"
                     placeholder="Enter any prompt for Gemini AI..."
                     required
+                    value={formData.prompt || ''}
                     onChange={(e) => handleChange('prompt', e.target.value)}
                   />
                 </div>
@@ -236,6 +335,56 @@ export default function Submit() {
                 <div className="flex justify-between text-xs text-gray-400 mt-1">
                   <span>1 — Low</span><span>5 — Medium</span><span>10 — Critical</span>
                 </div>
+              </div>
+
+              {/* Advanced Options */}
+              <div className="pt-2 border-t border-gray-100 dark:border-gray-800">
+                <button
+                  type="button"
+                  onClick={() => setShowAdvanced((v) => !v)}
+                  className="text-xs font-medium text-gray-500 hover:text-brand-500 transition-colors"
+                >
+                  {showAdvanced ? '▾ Hide' : '▸ Show'} Advanced Distributed Options (Webhook & Idempotency)
+                </button>
+                {showAdvanced && (
+                  <div className="mt-3 space-y-3 p-4 rounded-xl bg-gray-50 dark:bg-gray-800/50">
+                    <div>
+                      <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">
+                        Webhook Callback URL <span className="text-gray-400">(HMAC-SHA256 signed on completion)</span>
+                      </label>
+                      <input
+                        id="field-webhook-url"
+                        type="url"
+                        value={webhookUrl}
+                        onChange={(e) => setWebhookUrl(e.target.value)}
+                        className="input text-sm"
+                        placeholder="https://webhook.site/..."
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-gray-600 dark:text-gray-300 mb-1">
+                        Idempotency Key <span className="text-gray-400">(prevents duplicate enqueue on retry)</span>
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          id="field-idempotency-key"
+                          type="text"
+                          value={idempotencyKey}
+                          onChange={(e) => setIdempotencyKey(e.target.value)}
+                          className="input text-sm font-mono flex-1"
+                          placeholder="Optional unique key..."
+                        />
+                        <button
+                          type="button"
+                          onClick={generateIdemKey}
+                          className="btn-secondary text-xs shrink-0"
+                        >
+                          Generate
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           </div>

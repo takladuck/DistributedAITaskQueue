@@ -60,7 +60,9 @@ ehthumbs.db
 Desktop.ini
 
 # Docker
-.dockerignore
+**/.dockerignore
+!backend/.dockerignore
+!frontend/.dockerignore
 docker-compose.override.yml
 
 # Internal Docs (only README.md should be public)

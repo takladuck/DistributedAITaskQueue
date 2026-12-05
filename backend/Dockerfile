@@ -13,7 +13,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . .
+COPY app ./app
+COPY start.sh .
 
 # Force LF line endings on start.sh (safety net for Windows CRLF issues)
 # and make it executable

@@ -1,0 +1,17 @@
+name: Scheduled health check
+on:
+  schedule:
+    - cron: "0 0 */6 * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify backend and worker
+        if: ${{ vars.BACKEND_HEALTH_URL != '' }}
+        env:
+          HEALTH_URL: ${{ vars.BACKEND_HEALTH_URL }}
+        run: |
+          set -o pipefail
+          curl --fail --silent --show-error --retry 2 --max-time 120 "$HEALTH_URL" |
+            jq -e '.status == "ok" and .active_workers > 0'

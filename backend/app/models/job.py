@@ -38,6 +38,7 @@ class Job(Base):
     max_retries: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
     result: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    webhook_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
 
     queued_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True

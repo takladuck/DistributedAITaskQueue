@@ -1,12 +1,26 @@
+import ssl
+from urllib.parse import urlparse
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
 from app.config import settings
-import ssl
 
-# Create SSL context for Supabase (requires SSL from external connections)
-ssl_context = ssl.create_default_context()
-ssl_context.check_hostname = False
-ssl_context.verify_mode = ssl.CERT_NONE
+
+def _build_connect_args(database_url: str) -> dict:
+    """Use TLS for managed cloud DBs (Neon/Supabase/Render) and plain TCP for local Docker Postgres."""
+    parsed = urlparse(database_url)
+    host = (parsed.hostname or "").lower()
+    is_local = host in ("", "localhost", "127.0.0.1", "postgres", "db")
+
+    if is_local:
+        return {}
+
+    ssl_context = ssl.create_default_context()
+    return {
+        "ssl": ssl_context,
+        "server_settings": {"jit": "off"},  # Neon / Supabase free-tier compatibility
+    }
+
 
 engine = create_async_engine(
     settings.DATABASE_URL,
@@ -14,10 +28,7 @@ engine = create_async_engine(
     pool_pre_ping=True,
     pool_size=5,
     max_overflow=10,
-    connect_args={
-        "ssl": ssl_context,
-        "server_settings": {"jit": "off"},  # Supabase free tier compatibility
-    },
+    connect_args=_build_connect_args(settings.DATABASE_URL),
 )
 
 async_session_factory = async_sessionmaker(
@@ -44,9 +55,10 @@ async def get_db() -> AsyncSession:
 
 
 async def init_db():
-    """Create tables, with retry logic for cloud DB cold starts."""
+    """Create tables and apply idempotent schema updates, with retry logic for DB cold starts."""
     import asyncio
     import logging
+
     log = logging.getLogger(__name__)
 
     for attempt in range(1, 6):
@@ -54,6 +66,20 @@ async def init_db():
             async with engine.begin() as conn:
                 from app.models import User, Task, Job  # noqa: F401
                 await conn.run_sync(Base.metadata.create_all)
+
+            # Safely migrate existing Postgres enums/columns without Alembic downtime
+            async with engine.connect() as conn:
+                autocommit_conn = await conn.execution_options(isolation_level="AUTOCOMMIT")
+                await autocommit_conn.execute(
+                    text("ALTER TYPE task_type_enum ADD VALUE IF NOT EXISTS 'TASK_DECOMPOSE'")
+                )
+                await autocommit_conn.execute(
+                    text("ALTER TYPE task_type_enum ADD VALUE IF NOT EXISTS 'INPUT_PROFILE'")
+                )
+                await autocommit_conn.execute(
+                    text("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS webhook_url VARCHAR(1024)")
+                )
+
             log.info("Database initialized successfully")
             return
         except Exception as e:

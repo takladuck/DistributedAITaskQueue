@@ -1,9 +1,11 @@
+import json
+import logging
 import time
-import uuid
 from typing import Optional
 from redis.asyncio import Redis
 from app.config import settings
 
+log = logging.getLogger(__name__)
 _redis_client: Optional[Redis] = None
 
 
@@ -18,26 +20,27 @@ def get_redis() -> Redis:
     return _redis_client
 
 
-# Queue key constants
+# Queue & Pub/Sub key constants
 QUEUE_JOBS = "queue:jobs"
 QUEUE_RUNNING = "queue:running"
 QUEUE_DEAD = "queue:dead"
+JOB_EVENTS_CHANNEL = "job_events"
 
 
 def _priority_score(priority: int) -> float:
     """
-    Score = (priority * 1e12) - current_timestamp_ms
+    Score = (priority * 1e13) - current_timestamp_ms
     Higher priority = higher score = processed first (ZPOPMAX).
     Same priority: earlier submission processed first (lower timestamp = less subtracted).
+    Using 1e13 ensures positive scores for all priorities 1..10 while preserving ms precision in float64.
     """
-    return float(priority) * 1e12 - time.time() * 1000
+    return float(priority) * 1e13 - time.time() * 1000
 
 
 async def enqueue(job_id: str, priority: int) -> None:
     r = get_redis()
     score = _priority_score(priority)
     await r.zadd(QUEUE_JOBS, {job_id: score})
-    # Record queued status in Redis hash
     await r.hset(f"job:{job_id}:status", mapping={"status": "QUEUED", "progress": 0})
 
 
@@ -59,6 +62,12 @@ async def acquire_lock(job_id: str, ttl: int = 300) -> bool:
     return result is True
 
 
+async def is_job_locked(job_id: str) -> bool:
+    """Check whether a worker still holds an active lock for this job."""
+    r = get_redis()
+    return (await r.exists(f"job:{job_id}:lock")) > 0
+
+
 async def release_lock(job_id: str) -> None:
     r = get_redis()
     await r.delete(f"job:{job_id}:lock")
@@ -72,11 +81,25 @@ async def move_to_dead(job_id: str) -> None:
     await r.srem(QUEUE_RUNNING, job_id)
 
 
+async def remove_from_dead(job_id: str) -> None:
+    """Remove a retried job from the dead letter queue."""
+    r = get_redis()
+    await r.zrem(QUEUE_DEAD, job_id)
+
+
+async def get_dead_letter_jobs(limit: int = 50) -> list[dict]:
+    """Inspect most recent permanently failed jobs in the dead letter queue."""
+    r = get_redis()
+    entries = await r.zrevrange(QUEUE_DEAD, 0, limit - 1, withscores=True)
+    return [{"job_id": job_id, "failed_at_ts": score} for job_id, score in entries]
+
+
 async def cancel_job(job_id: str) -> bool:
     """If job is in queue, remove atomically. Returns True if was in queue."""
     r = get_redis()
     removed = await r.zrem(QUEUE_JOBS, job_id)
     await r.srem(QUEUE_RUNNING, job_id)
+    await r.zrem(QUEUE_DEAD, job_id)
     await r.delete(f"job:{job_id}:status", f"job:{job_id}:lock")
     return removed > 0
 
@@ -93,6 +116,27 @@ async def get_job_redis_status(job_id: str) -> Optional[dict]:
     r = get_redis()
     data = await r.hgetall(f"job:{job_id}:status")
     return data if data else None
+
+
+async def publish_job_event(payload: dict) -> None:
+    """Publish job status event over Redis Pub/Sub so API processes can fan out via WebSockets."""
+    try:
+        r = get_redis()
+        await r.publish(JOB_EVENTS_CHANNEL, json.dumps(payload))
+    except Exception as exc:
+        log.warning(f"Failed to publish job event to Redis Pub/Sub: {exc}")
+
+
+async def check_idempotency(user_id: str, idempotency_key: str) -> Optional[str]:
+    """Return existing job_id if the same user already submitted with this Idempotency-Key."""
+    r = get_redis()
+    return await r.get(f"idempotency:{user_id}:{idempotency_key}")
+
+
+async def set_idempotency(user_id: str, idempotency_key: str, job_id: str, ttl: int = 86400) -> None:
+    """Store idempotency mapping for 24 hours."""
+    r = get_redis()
+    await r.set(f"idempotency:{user_id}:{idempotency_key}", job_id, ex=ttl)
 
 
 async def get_queue_depth() -> int:
@@ -115,7 +159,6 @@ async def set_worker_heartbeat(worker_id: str) -> None:
 
 async def get_active_workers() -> list[str]:
     r = get_redis()
-    # Scan for all worker heartbeat keys
     workers = []
     async for key in r.scan_iter("worker:*:heartbeat"):
         worker_id = key.split(":")[1]

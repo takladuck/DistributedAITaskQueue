@@ -1,14 +1,35 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import axios from 'axios'
 import useAuthStore from '../store/authStore'
+
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 
 export default function Login() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [backendState, setBackendState] = useState({ status: 'waking', workers: 0 })
   const { login } = useAuthStore()
   const navigate = useNavigate()
+
+  useEffect(() => {
+    let active = true
+    axios.get(`${API_URL}/health`, { timeout: 60000 })
+      .then((res) => {
+        if (!active) return
+        setBackendState({
+          status: res.data?.status === 'ok' ? 'online' : 'degraded',
+          workers: res.data?.active_workers ?? 0,
+        })
+      })
+      .catch(() => {
+        if (!active) return
+        setBackendState({ status: 'offline', workers: 0 })
+      })
+    return () => { active = false }
+  }, [])
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -28,12 +49,40 @@ export default function Login() {
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-brand-950 via-gray-900 to-gray-950 p-4">
       <div className="w-full max-w-md animate-slide-up">
         {/* Logo */}
-        <div className="text-center mb-8">
+        <div className="text-center mb-6">
           <div className="w-16 h-16 mx-auto rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 flex items-center justify-center text-3xl shadow-2xl mb-4">
             ⚙
           </div>
           <h1 className="text-2xl font-bold text-white">AI Task Queue</h1>
           <p className="text-gray-400 text-sm mt-1">Sign in to manage your AI tasks</p>
+
+          {/* Cold-start / Health status pill */}
+          <div className="mt-3 flex justify-center">
+            {backendState.status === 'waking' && (
+              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs bg-yellow-900/40 border border-yellow-700/50 text-yellow-300">
+                <span className="w-2 h-2 rounded-full bg-yellow-400 animate-pulse" />
+                Waking up cloud backend (cold start)...
+              </span>
+            )}
+            {backendState.status === 'online' && (
+              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs bg-green-900/40 border border-green-700/50 text-green-300">
+                <span className="w-2 h-2 rounded-full bg-green-400" />
+                Backend Online · {backendState.workers} {backendState.workers === 1 ? 'Worker' : 'Workers'} Ready
+              </span>
+            )}
+            {backendState.status === 'degraded' && (
+              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs bg-yellow-900/40 border border-yellow-700/50 text-yellow-300">
+                <span className="w-2 h-2 rounded-full bg-yellow-400" />
+                Backend Degraded (check DB/Redis)
+              </span>
+            )}
+            {backendState.status === 'offline' && (
+              <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs bg-red-900/40 border border-red-700/50 text-red-300">
+                <span className="w-2 h-2 rounded-full bg-red-400" />
+                Backend Unreachable
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="card p-8 bg-gray-900/80 border-gray-800 backdrop-blur">
@@ -81,6 +130,7 @@ export default function Login() {
               {loading ? <span className="spinner w-5 h-5" /> : 'Sign In'}
             </button>
           </form>
+          <Link to="/demo" className="block mt-5 text-center text-brand-300 underline">Try the queue simulator</Link>
 
           <p className="text-center text-sm text-gray-400 mt-6">
             Don't have an account?{' '}
