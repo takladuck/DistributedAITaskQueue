@@ -4,7 +4,7 @@ This document outlines the core purpose of this project, the technical bottlenec
 
 ## 1. What is this Project?
 
-The **Distributed AI Task Queue** is a production-grade, asynchronous infrastructure built to handle long-running Artificial Intelligence operations. 
+The **Distributed AI Task Queue** is a production-grade, asynchronous infrastructure built to handle long-running Artificial Intelligence operations.
 
 At its core, it is a system that allows users to submit complex tasks (like large-scale text summarization, code reviews, or data extraction) to an AI model (Google Gemini). Instead of waiting for the AI to finish, the system immediately acknowledges the request, places it in a robust **Redis priority queue**, and processes it in the background using independent **Worker processes**. Users can track the status of their jobs in real-time on a React dashboard via **WebSockets**, which instantly push updates the millisecond a job's status changes.
 
@@ -25,7 +25,7 @@ Integrating Large Language Models (LLMs) into standard web applications introduc
   * *The Solution:* Because the workers reading from the queue are separate processes from the web API, you can scale the AI workers strictly based on queue depth, independent of the API server traffic.
 * **Task Prioritization:** Not all AI requests are equal. A user requesting a live chat response needs higher priority than a nightly batch job categorizing old data.
   * *The Solution:* The Redis Sorted Set implementation calculates a custom score based on priority and timestamp, ensuring urgent jobs jump the line while maintaining FIFO order for ties.
-* **Fault Tolerance & Retries:** AI APIs fail. They hit rate limits, network blips occur, and parsing unpredictable LLM JSON output can crash processes. 
+* **Fault Tolerance & Retries:** AI APIs fail. They hit rate limits, network blips occur, and parsing unpredictable LLM JSON output can crash processes.
   * *The Solution:* The system implements a **Distributed Lock** mechanism (via `SETNX`). If a worker crashes mid-job, the lock expires, and another worker can safely pick up the task. Failed tasks are also moved to a "dead letter queue" for manual inspection and retries.
 
 ## 3. Real-World Applications

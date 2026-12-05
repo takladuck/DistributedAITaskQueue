@@ -1,15 +1,23 @@
 services:
   - type: web
     name: distributed-ai-task-queue
-    env: docker
+    runtime: docker
     dockerContext: ./backend
     dockerfilePath: ./backend/Dockerfile
     region: ohio
     plan: free
     healthCheckPath: /health
     envVars:
-      - key: DOPPLER_TOKEN
+      - key: DATABASE_URL
         sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: WEBHOOK_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS
+        value: https://distributed-ai-task-queue.vercel.app
       - key: ENVIRONMENT
         value: production
 
