@@ -4,7 +4,7 @@ import * as authApi from '../api/auth'
 
 const useAuthStore = create(
   persist(
-    (set, get) => ({
+    (set) => ({
       user: null,
       accessToken: null,
       refreshToken: null,
@@ -34,10 +34,21 @@ const useAuthStore = create(
         set({ user: null, accessToken: null, refreshToken: null, isAuthenticated: false })
       },
 
+      updateAccessToken: (accessToken) => {
+        localStorage.setItem('access_token', accessToken)
+        set({ accessToken })
+      },
+
       updateUser: (user) => set({ user }),
     }),
     {
       name: 'auth-store',
+      merge: (saved, initial) => {
+        const accessToken = localStorage.getItem('access_token')
+        const refreshToken = localStorage.getItem('refresh_token')
+        if (!saved?.isAuthenticated || !saved.user || !accessToken) return initial
+        return { ...initial, user: saved.user, accessToken, refreshToken, isAuthenticated: true }
+      },
       partialize: (state) => ({
         user: state.user,
         isAuthenticated: state.isAuthenticated,

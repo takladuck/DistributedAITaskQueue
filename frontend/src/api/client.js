@@ -1,87 +1,69 @@
 import axios from 'axios'
+import useAuthStore from '../store/authStore'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000'
+const client = axios.create({ baseURL: API_URL })
+const publicPaths = new Set(['/auth/login', '/auth/register', '/auth/refresh'])
 
-const client = axios.create({
-  baseURL: API_URL,
-  headers: { 'Content-Type': 'application/json' },
-})
-
-// Request interceptor: attach token
 client.interceptors.request.use((config) => {
-  const token = localStorage.getItem('access_token')
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`
+  if (!publicPaths.has(config.url)) {
+    const token = localStorage.getItem('access_token')
+    config.session = localStorage.getItem('refresh_token')
+    if (token) config.headers.Authorization = `Bearer ${token}`
+    else delete config.headers.Authorization
   }
   return config
 })
 
-// Response interceptor: silent token refresh on 401
-let isRefreshing = false
-let failedQueue = []
+let pendingRefresh
 
-const processQueue = (error, token = null) => {
-  failedQueue.forEach((prom) => {
-    if (error) {
-      prom.reject(error)
-    } else {
-      prom.resolve(token)
+async function renewSession(session) {
+  try {
+    const { data } = await axios.post(`${API_URL}/auth/refresh`, {
+      refresh_token: session,
+    })
+    if (!data.access_token) throw new Error('Invalid refresh response')
+    if (session === localStorage.getItem('refresh_token')) {
+      useAuthStore.getState().updateAccessToken(data.access_token)
     }
-  })
-  failedQueue = []
+  } catch (error) {
+    if (session === localStorage.getItem('refresh_token') &&
+        [400, 401, 403, 422].includes(error.response?.status)) {
+      useAuthStore.getState().logout()
+    }
+    throw error
+  } finally {
+    if (pendingRefresh?.session === session) pendingRefresh = undefined
+  }
 }
 
 client.interceptors.response.use(
-  (response) => response,
-  async (error) => {
-    const originalRequest = error.config
-
-    if (error.response?.status === 401 && !originalRequest._retry) {
-      if (isRefreshing) {
-        return new Promise((resolve, reject) => {
-          failedQueue.push({ resolve, reject })
-        }).then((token) => {
-          originalRequest.headers.Authorization = `Bearer ${token}`
-          return client(originalRequest)
-        })
-      }
-
-      originalRequest._retry = true
-      isRefreshing = true
-
-      const refreshToken = localStorage.getItem('refresh_token')
-      if (!refreshToken) {
-        isRefreshing = false
-        // No refresh token — logout
-        localStorage.removeItem('access_token')
-        localStorage.removeItem('refresh_token')
-        window.location.href = '/login'
-        return Promise.reject(error)
-      }
-
-      try {
-        const res = await axios.post(`${API_URL}/auth/refresh`, {
-          refresh_token: refreshToken,
-        })
-        const newToken = res.data.access_token
-        localStorage.setItem('access_token', newToken)
-        client.defaults.headers.common.Authorization = `Bearer ${newToken}`
-        processQueue(null, newToken)
-        originalRequest.headers.Authorization = `Bearer ${newToken}`
-        return client(originalRequest)
-      } catch (err) {
-        processQueue(err, null)
-        localStorage.removeItem('access_token')
-        localStorage.removeItem('refresh_token')
-        window.location.href = '/login'
-        return Promise.reject(err)
-      } finally {
-        isRefreshing = false
-      }
+  response => response,
+  async error => {
+    const request = error.config
+    const message = error.response?.data?.detail || error.message || 'An error occurred'
+    if (error.response?.status !== 401 || !request || publicPaths.has(request.url)) {
+      throw new Error(message)
     }
 
-    const message = error.response?.data?.detail || error.message || 'An error occurred'
-    return Promise.reject(new Error(message))
+    const session = localStorage.getItem('refresh_token')
+    // A late response from a previous login must never replay under another user.
+    if (request.session !== session) throw new Error(message)
+    if (!session || request._retry) {
+      useAuthStore.getState().logout()
+      throw new Error(message)
+    }
+
+    request._retry = true
+    const currentToken = localStorage.getItem('access_token')
+    if (!currentToken || request.headers.Authorization === `Bearer ${currentToken}`) {
+      if (pendingRefresh?.session !== session) {
+        pendingRefresh = { session, promise: renewSession(session) }
+      }
+      await pendingRefresh.promise
+    }
+    if (session !== localStorage.getItem('refresh_token')) throw new Error(message)
+    return client(request)
   }
 )
 
