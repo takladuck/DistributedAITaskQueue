@@ -44,7 +44,7 @@ Hosted setup uses the Vercel frontend, a Docker web service running the API and 
                                     │  Bounded Semaphore + Stale Reaper │
                                     │  ┌─────────────────────────────┐  │
                                     │  │ Google Gemini (google-genai)│  │
-                                    │  │ gemini-2.5-flash + Tokens   │  │
+                                    │  │ gemini-4-hydrogen + Tokens   │  │
                                     │  └──────────────┬──────────────┘  │
                                     │                 ▼                 │
                                     │    HMAC-SHA256 Webhook Delivery   │
@@ -61,7 +61,7 @@ Hosted setup uses the Vercel frontend, a Docker web service running the API and 
 - **Idempotent Job Submission:** `POST /jobs` accepts an `Idempotency-Key` header cached in Redis (`24h` TTL) to prevent duplicate AI runs on network retries.
 - **Dead Letter Queue (DLQ) & Replay:** Jobs exceeding `max_retries` move to `queue:dead`, inspectable via `GET /jobs/dead-letter` and replayable in one click from the Dashboard.
 - **HMAC-SHA256 Signed Webhooks (SSRF-Protected):** Optional `webhook_url` callbacks validate against private/loopback/link-local IPs and sign payloads with `X-Webhook-Signature: sha256=...`.
-- **LLM Observability & Structured JSON Mode:** Migrated to the unified `google-genai` SDK (`gemini-2.5-flash`) with `response_mime_type="application/json"` and token telemetry (`prompt_tokens`, `completion_tokens`, `total_tokens`).
+- **LLM Observability & Structured JSON Mode:** Migrated to the unified `google-genai` SDK (`gemini-4-hydrogen`) with `response_mime_type="application/json"` and token telemetry (`prompt_tokens`, `completion_tokens`, `total_tokens`).
 - **Authenticated WebSockets & JWT Silent Refresh:** Both REST endpoints and WebSocket streams verify JWTs (`4401` on unauthorized, per-user job ownership checks).
 
 ---
@@ -116,7 +116,7 @@ Services start in order: Postgres → Redis → Backend → Workers (×2) → Fr
 | `DATABASE_URL`              | PostgreSQL async connection string       | `postgresql+asyncpg://user:pass@host/db`       |
 | `REDIS_URL`                 | Redis connection URL (`rediss://` TLS)   | `rediss://default:pass@host:6379`              |
 | `GEMINI_API_KEY`            | Google Gemini API key                    | `AIza...`                                      |
-| `GEMINI_MODEL`              | Gemini model identifier                  | `gemini-2.5-flash`                             |
+| `GEMINI_MODEL`              | Gemini model identifier                  | `gemini-4-hydrogen`                             |
 | `JWT_SECRET_KEY`            | Secret for signing JWTs                  | `your-super-secret-key`                        |
 | `JWT_ALGORITHM`             | JWT signing algorithm                    | `HS256`                                        |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Access token TTL                       | `30`                                           |

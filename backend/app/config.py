@@ -14,7 +14,7 @@ class Settings(BaseSettings):
 
     # Gemini AI
     GEMINI_API_KEY: str = ""
-    GEMINI_MODEL: str = "gemini-2.5-flash"
+    GEMINI_MODEL: str = "gemini-4-hydrogen"
 
     # JWT
     JWT_SECRET_KEY: str = "change-me-in-production"
